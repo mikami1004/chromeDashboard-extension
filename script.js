@@ -221,25 +221,40 @@ function addShortcutToDOM(name, url) {
   const item = document.createElement('a');
   item.className = 'shortcut-item';
   item.href = url;
-  item.target = '_self'; // 同一タブで開く
+  item.target = '_self';
 
   const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(url)}&sz=64`;
 
   item.innerHTML = `
     <div class="shortcut-icon-wrapper">
-      <img src="${faviconUrl}" alt="${name}" onerror="this.src='https://dummyimage.com/32/ffffff/000000.png&text=${name.charAt(0)}'">
+      <img src="${faviconUrl}" alt="">
     </div>
     <span class="shortcut-title">${name}</span>
     <button class="shortcut-delete-btn">✕</button>
   `;
 
+  // ファビコン読み込み失敗時の処理
+  const favicon = item.querySelector('img');
+
+  favicon.addEventListener('error', () => {
+    const fallbackUrl = `https://dummyimage.com/32/ffffff/000000.png&text=${encodeURIComponent(name.charAt(0))}`;
+    favicon.src = fallbackUrl;
+  }, { once: true });
+
+  // 削除ボタン
   const deleteBtn = item.querySelector('.shortcut-delete-btn');
+
   deleteBtn.addEventListener('click', async (e) => {
     e.preventDefault();
     e.stopPropagation();
+
     item.remove();
+
     const shortcuts = await getStoredList('shortcuts');
-    const filteredShortcuts = shortcuts.filter((shortcut) => shortcut.url !== url);
+    const filteredShortcuts = shortcuts.filter(
+      (shortcut) => shortcut.url !== url
+    );
+
     setStoredList('shortcuts', filteredShortcuts);
   });
 
