@@ -261,3 +261,195 @@ function addShortcutToDOM(name, url) {
   const addBtn = document.getElementById('add-shortcut-btn');
   shortcutsList.insertBefore(item, addBtn);
 }
+
+// --- 5. Google News RSS サイドバー ---
+(() => {
+  const RSS_URL = 'https://news.google.com/rss?hl=ja&gl=JP&ceid=JP:ja';
+  const CACHE_KEY = 'googleNewsCache';
+  const CACHE_TIME_KEY = 'googleNewsCacheTime';
+  const REFRESH_INTERVAL = 30 * 60 * 1000;
+
+  const sidebar = document.getElementById('news-sidebar');
+  const list = document.getElementById('news-list');
+  const status = document.getElementById('news-status');
+  const updatedAt = document.getElementById('news-updated-at');
+  const refreshButton = document.getElementById('news-refresh-btn');
+  const toggleButton = document.getElementById('news-toggle-btn');
+  const openButton = document.getElementById('news-open-btn');
+
+  if (!sidebar || !list || !status) return;
+
+  function setStatus(message) {
+    status.textContent = message;
+  }
+
+  function formatDate(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat('ja-JP', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(date);
+  }
+
+  function extractImage(item) {
+    const mediaImage =
+      item.getElementsByTagName('media:content')[0]?.getAttribute('url') ||
+      item.getElementsByTagName('media:thumbnail')[0]?.getAttribute('url');
+
+    if (mediaImage) return mediaImage;
+
+    // Google News RSS sometimes embeds an image in the description HTML.
+    const description = item.getElementsByTagName('description')[0]?.textContent || '';
+    if (description) {
+      const doc = new DOMParser().parseFromString(description, 'text/html');
+      const image = doc.querySelector('img');
+      if (image?.getAttribute('src')) return image.getAttribute('src');
+    }
+    return '';
+  }
+
+  function parseRss(xmlText) {
+    const xml = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (xml.querySelector('parsererror')) {
+      throw new Error('RSSの形式を読み取れませんでした');
+    }
+
+    return Array.from(xml.querySelectorAll('item')).map((item) => {
+      const sourceNode = item.getElementsByTagName('source')[0];
+      return {
+        title: item.getElementsByTagName('title')[0]?.textContent?.trim() || 'タイトルなし',
+        link: item.getElementsByTagName('link')[0]?.textContent?.trim() || '',
+        pubDate: item.getElementsByTagName('pubDate')[0]?.textContent || '',
+        source: sourceNode?.textContent?.trim() || 'Google News',
+        image: extractImage(item)
+      };
+    }).filter((article) => article.title && article.link);
+  }
+
+  function renderArticles(articles) {
+    list.replaceChildren();
+
+    if (!articles.length) {
+      setStatus('表示できるニュースがありません。');
+      return;
+    }
+
+    articles.forEach((article) => {
+      const card = document.createElement('article');
+      card.className = 'news-card';
+
+      const link = document.createElement('a');
+      link.className = 'news-card-link';
+      link.href = article.link;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+
+      if (article.image) {
+        const image = document.createElement('img');
+        image.className = 'news-image';
+        image.src = article.image;
+        image.alt = '';
+        image.loading = 'lazy';
+        image.referrerPolicy = 'no-referrer';
+        image.addEventListener('error', () => image.remove(), { once: true });
+        link.appendChild(image);
+      }
+
+      const source = document.createElement('div');
+      source.className = 'news-source';
+      source.textContent = article.source;
+
+      const title = document.createElement('h3');
+      title.className = 'news-title';
+      title.textContent = article.title;
+
+      const date = document.createElement('div');
+      date.className = 'news-date';
+      date.textContent = formatDate(article.pubDate);
+
+      link.append(source, title, date);
+      card.appendChild(link);
+      list.appendChild(card);
+    });
+
+    setStatus(`${articles.length}件のニュース`);
+  }
+
+  async function loadCachedNews() {
+    if (!globalThis.chrome?.storage?.local) return;
+    const result = await chrome.storage.local.get([CACHE_KEY, CACHE_TIME_KEY]);
+    if (Array.isArray(result[CACHE_KEY]) && result[CACHE_KEY].length) {
+      renderArticles(result[CACHE_KEY]);
+      if (result[CACHE_TIME_KEY]) {
+        updatedAt.textContent = `更新日時：${formatDate(result[CACHE_TIME_KEY])}`;
+      }
+    }
+  }
+
+  async function fetchNews(force = false) {
+    refreshButton.disabled = true;
+    refreshButton.classList.add('is-loading');
+    if (!list.children.length) setStatus('ニュースを読み込んでいます...');
+
+    try {
+      if (!force && globalThis.chrome?.storage?.local) {
+        const cached = await chrome.storage.local.get([CACHE_KEY, CACHE_TIME_KEY]);
+        const cacheAge = Date.now() - (cached[CACHE_TIME_KEY] || 0);
+        if (Array.isArray(cached[CACHE_KEY]) && cached[CACHE_KEY].length && cacheAge < REFRESH_INTERVAL) {
+          renderArticles(cached[CACHE_KEY]);
+          updatedAt.textContent = `更新日時：${formatDate(cached[CACHE_TIME_KEY])}`;
+          return;
+        }
+      }
+
+      const response = await fetch(RSS_URL, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const xmlText = await response.text();
+      const articles = parseRss(xmlText);
+      if (!articles.length) throw new Error('ニュースが見つかりませんでした');
+
+      renderArticles(articles);
+      const now = Date.now();
+      updatedAt.textContent = `更新日時：${formatDate(now)}`;
+
+      if (globalThis.chrome?.storage?.local) {
+        await chrome.storage.local.set({
+          [CACHE_KEY]: articles,
+          [CACHE_TIME_KEY]: now
+        });
+      }
+    } catch (error) {
+      console.error('Google News取得エラー:', error);
+      if (!list.children.length) {
+        setStatus('ニュースを取得できませんでした。時間をおいて再試行してください。');
+      } else {
+        setStatus('更新に失敗しました。前回取得したニュースを表示しています。');
+      }
+    } finally {
+      refreshButton.disabled = false;
+      refreshButton.classList.remove('is-loading');
+    }
+  }
+
+  function closeSidebar() {
+    sidebar.classList.add('is-collapsed');
+    openButton.classList.add('is-visible');
+  }
+
+  function openSidebar() {
+    sidebar.classList.remove('is-collapsed');
+    openButton.classList.remove('is-visible');
+  }
+
+  refreshButton.addEventListener('click', () => fetchNews(true));
+  toggleButton.addEventListener('click', closeSidebar);
+  openButton.addEventListener('click', openSidebar);
+
+  loadCachedNews().finally(() => fetchNews(false));
+  setInterval(() => fetchNews(true), REFRESH_INTERVAL);
+})();

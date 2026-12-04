@@ -47,6 +47,25 @@
     </div>
   </div>
 
+
+  <!-- --- Google News サイドバー --- -->
+  <aside id="news-sidebar" aria-label="最新ニュース">
+    <header class="news-header">
+      <h2>Latest News</h2>
+      <div class="news-header-actions">
+        <button id="news-refresh-btn" type="button" title="ニュースを更新" aria-label="ニュースを更新">↻</button>
+        <button id="news-toggle-btn" type="button" title="ニュース欄を閉じる" aria-label="ニュース欄を閉じる">☰</button>
+      </div>
+    </header>
+    <div id="news-status" class="news-status" aria-live="polite">ニュースを読み込んでいます...</div>
+    <div id="news-list" class="news-list"></div>
+    <footer class="news-footer">
+      <span id="news-updated-at">更新日時：--</span>
+      <a href="https://news.google.com/" target="_blank" rel="noopener noreferrer">Google News</a>
+    </footer>
+  </aside>
+  <button id="news-open-btn" type="button" aria-label="ニュースを開く" title="ニュースを開く">☰</button>
+
   <script src="script.js"></script>
 </body>
 </html>
