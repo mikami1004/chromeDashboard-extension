@@ -264,7 +264,7 @@ function addShortcutToDOM(name, url) {
 
 // --- 5. Google News RSS サイドバー ---
 (() => {
-  const RSS_URL = 'https://news.google.com/rss?hl=ja&gl=JP&ceid=JP:ja';
+  const RSS_URL = 'https://news.google.com/rss/search?q=game&hl=ja&gl=JP&ceid=JP:ja';
   const CACHE_KEY = 'googleNewsCache';
   const CACHE_TIME_KEY = 'googleNewsCacheTime';
   const REFRESH_INTERVAL = 30 * 60 * 1000;
